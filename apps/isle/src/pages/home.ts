@@ -94,6 +94,7 @@ export const home: Page = {
       const t = seekTo(e); if (t !== undefined) { music.command({ seek: t }); music.seekedTo(t); }
       release?.(); release = null;
     });
+    track.addEventListener("lostpointercapture", () => { dragging = false; track.classList.remove("drag"); player.classList.remove("dragging"); release?.(); release = null; }); // the system can take the pointer away mid-drag
     el.querySelectorAll<HTMLButtonElement>("[data-c]").forEach((b) => b.addEventListener("click", () => music.command(b.dataset.c as "playpause" | "next" | "prev")));
     const offMusic = music.subscribe(render);
     const tick = () => { const m = music.get(); if (m && !dragging) setP(music.position(), m.duration); syncLyrics(); };

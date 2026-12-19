@@ -74,7 +74,7 @@ export class Island {
     for (const p of [...pages, settingsPage, introPage]) this.all.set(p.id, p);
     this.ctx = {
       settings, update: (patch) => this.update(patch),
-      toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.machine.hold(), isOpen: () => this.machine.state === "open",
+      toast: (t) => this.toast(t), alert: (t) => this.alert(t), hold: () => this.pageHold(), isOpen: () => this.machine.state === "open",
       live: (src, on, text, art) => this.setLive(src, on, text, art),
       haptic: () => {}, // clicks inside the island never buzz; only opening and alerts do
       expanded: () => this.expandedOn,
@@ -307,6 +307,14 @@ export class Island {
   }
 
   /** Open immediately (a file drag arrived) and optionally land on a page. */
+  /** Holds taken by pages and widgets. They end with the page and when the island closes, so a forgotten one can never keep it open. */
+  private pageHolds = new Set<() => void>();
+  private pageHold() {
+    const rel = this.machine.hold(), end = () => { this.pageHolds.delete(end); rel(); };
+    this.pageHolds.add(end); return end;
+  }
+  private dropPageHolds() { for (const end of [...this.pageHolds]) end(); }
+
   reveal(pageId?: string) { this.machine.openNow(); if (pageId) this.goto(pageId); }
   /** No haptics on most PCs, so attention is visual: the island opens, shakes twice (3 px) and toasts (docs/isle/common-and-motion.md). */
   alert(text: string) {
@@ -454,6 +462,7 @@ export class Island {
 
   goto(id: string, animate = true, fromX = 0) {
     const page = this.all.get(id); if (!page || this.cur?.page.id === id) return;
+    this.dropPageHolds();
     const order = this.settings.pages, from = this.cur ? order.indexOf(this.cur.page.id) : -1, to = order.indexOf(id);
     const dir = to >= from ? 1 : -1;
     // Interruptible: if the current page is still mid-slide, start from exactly where it is on screen.
@@ -490,10 +499,20 @@ export class Island {
     if (!this.cur) return;
     const pw = this.sheetWidth();
     this.sheet.style.width = `${pw}px`; this.sheet.style.paddingInline = `${this.padX()}px`; this.cur.el.style.setProperty("--pw", `${pw - 2 * this.padX()}px`);
-    const h = Math.ceil(this.sheet.offsetHeight) || 200;
     const s = this.shape() === "notch" ? 1 : this.settings.scale; // the band must line up with the real camera housing
+    this.fitScroller(s);
+    const h = Math.ceil(this.sheet.offsetHeight) || 200;
     this.openSize = { w: pw * s, h: h * s };
     if (this.machine.state === "open") this.aim("open", false);
+  }
+
+  /** The window is 470 px tall. When lyrics or a bar make the sheet taller, its scrolling part gives up the difference; otherwise its end is cut off and unreachable. */
+  private fitScroller(s: number) {
+    const el = this.cur!.el.querySelector<HTMLElement>(".bmore, .clip-list, .agp-list, .shelf"); if (!el) return;
+    const at = el.scrollTop; el.style.maxHeight = "";
+    const over = this.sheet.offsetHeight - (STAGE.h - (this.shape() === "pill" ? 14 : 8)) / s;
+    if (over > 0) el.style.maxHeight = `${Math.max(96, Math.floor(el.offsetHeight - over))}px`;
+    if (el.scrollTop !== at) el.scrollTop = at;
   }
 
   // ---- state and motion ----
@@ -539,7 +558,7 @@ export class Island {
         if (n <= 40 && this.motion() !== "none") { this.root.classList.add("opening"); clearTimeout(this.openingT); this.openingT = setTimeout(() => this.root.classList.remove("opening"), 700) as unknown as number; }
       }
     }
-    else { this.stopClock(); this.root.removeAttribute("data-open"); if (this.expandedOn) { this.expandedOn = false; this.pagesEl.classList.remove("xl"); this.expandBtn.innerHTML = icons.expand; this.expandSubs.forEach((f) => f(false)); this.measure(); } }
+    else { this.dropPageHolds(); if (this.sheet.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); this.stopClock(); this.root.removeAttribute("data-open"); if (this.expandedOn) { this.expandedOn = false; this.pagesEl.classList.remove("xl"); this.expandBtn.innerHTML = icons.expand; this.expandSubs.forEach((f) => f(false)); this.measure(); } }
     const style = this.motion() === "none" ? "none" : this.settings.openStyle;
     const t = next === "open" ? this.openSize : this.restSize();
     const spec = this.spec(next === "open" ? "open" : "close");

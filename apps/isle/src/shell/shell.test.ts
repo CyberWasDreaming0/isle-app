@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Spring, SPRINGS } from "./spring";
-import { Machine, type IslandState } from "./machine";
+import { Machine, UNATTENDED_MS, type IslandState } from "./machine";
 import { normalize, DEFAULTS } from "./settings";
 
 function rig(openOn: "hover" | "click" | "hover+click" | "hotkey" = "hover+click") {
@@ -145,5 +145,22 @@ describe("widget board", () => {
     expect(addRow([["a", "b"]]).length).toBe(2);
     expect(removeRow([["a", "b"]], 0).length).toBe(1);
     expect(trim([["a", ""], ["", ""], ["", ""]])).toEqual([["a", ""]]);
+  });
+});
+
+describe("the island never stays open by accident", () => {
+  test("opened by itself with nobody pointing, it closes again", () => {
+    const { m, advance } = rig(); m.openNow(); expect(m.state).toBe("open");
+    advance(UNATTENDED_MS); expect(m.state).toBe("hidden");
+  });
+  test("pointing at it keeps it, leaving closes it", () => {
+    const { m, advance } = rig(); m.openNow(); m.pointer(true);
+    advance(UNATTENDED_MS * 2); expect(m.state).toBe("open");
+    m.pointer(false); advance(300); expect(m.state).toBe("hidden");
+  });
+  test("a hold outlasts the timer, and its release closes it", () => {
+    const { m, advance } = rig(); m.openNow(); const release = m.hold();
+    advance(UNATTENDED_MS * 2); expect(m.state).toBe("open");
+    release(); advance(300); expect(m.state).toBe("hidden");
   });
 });

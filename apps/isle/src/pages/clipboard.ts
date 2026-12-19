@@ -1,6 +1,6 @@
 import { bridge } from "../platform/bridge";
 import { icons } from "../shell/icons";
-import { esc, seg } from "../shell/ui";
+import { esc, holdWhileTyping, seg } from "../shell/ui";
 import { load, save } from "../shell/store";
 import { add, addImage, ago, expire, remove, togglePin, view, type Filter, type Item } from "./clipboard-model";
 import type { Page } from "./types";
@@ -66,9 +66,7 @@ export const clipboard: Page = {
     const vs = seg([{ id: "tiles", title: "Tiles", icon: icons.widgets }, { id: "list", title: "List", icon: icons.list }], tiles ? "tiles" : "list", (id) => { tiles = id === "tiles"; vs.set(id); save("clipboard.tiles", tiles); ctx.haptic("tick"); draw(); }, "sm vseg");
     el.querySelector("[data-v]")!.replaceWith(vs.el);
     el.querySelector("[data-f]")!.replaceWith(fs.el);
-    let release: (() => void) | null = null;
-    input.addEventListener("focus", () => { release = ctx.hold(); });
-    input.addEventListener("blur", () => { release?.(); release = null; });
+    const release = holdWhileTyping(input, ctx.hold);
     input.addEventListener("input", () => { q = input.value; draw(); });
     const drawPrev = (rows: Item[]) => {
       const it = rows.find((i) => i.id === sel) ?? rows[0];
@@ -144,6 +142,6 @@ export const clipboard: Page = {
     });
     const sub = () => draw(); subs.add(sub); draw();
     const off = ctx.onExpand(() => { draw(); fs.place(); vs.place(); });
-    return () => { subs.delete(sub); off(); window.removeEventListener("keydown", onKey, true); release?.(); };
+    return () => { subs.delete(sub); off(); window.removeEventListener("keydown", onKey, true); release(); };
   },
 };
