@@ -113,6 +113,15 @@ test("settings normalize: bad values fall back, ranges clamp, unknown keys survi
   expect((s as unknown as Record<string, unknown>).extra).toBe(1);
 });
 
+test("hover delay: new installs get 220 ms, an old 'None' is upgraded once, a later choice is kept", () => {
+  expect(normalize(null).hoverInMs).toBe(220);
+  expect(normalize({ hoverInMs: 0, hoverOutMs: 0, pagesSeen: ["v10", "v13"] }).hoverInMs).toBe(220);
+  const kept = normalize({ hoverInMs: 0, pagesSeen: ["v10", "v13", "v14"] });
+  expect(kept.hoverInMs).toBe(0);
+  expect(kept.hoverOutMs).toBe(0);
+  expect(normalize({ hoverInMs: 500, pagesSeen: ["v10", "v13", "v14"] }).hoverOutMs).toBe(500);
+});
+
 import { activeIndex, parseLrc } from "./lrc";
 const lrc = parseLrc("[ar:Someone]\n[00:04.00]one\n[00:13.5]two\n\n[01:02.250]three");
 test("lyrics: parses timed lines and skips tags", () => { expect(lrc.map((l) => l.s)).toEqual(["one", "two", "three"]); expect(lrc[2]!.t).toBeCloseTo(62.25); });
